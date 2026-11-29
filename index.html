@@ -20,6 +20,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#0f3d2e,#08221a);--panel:light-dark(#165440,#0f3328);--line:light-dark(#2a6d56,#1f4c3d);--ink:#f3f7f4;--mute:light-dark(#b9d4c8,#93b3a6);--acc:#ffd23f;--bad:#ff7a66;--ok:#7ee0a8}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
 .wrap{max-width:980px;margin:0 auto;padding:14px max(4vw,12px) 40px}
 h1{font-size:clamp(24px,5vw,34px);line-height:1.1;margin:4px 0 2px;font-weight:900;text-wrap:balance}
@@ -182,10 +183,31 @@ $('vFront').onclick = () => setView('front');
 $('vSide').onclick = () => setView('side');
 
 function stopCam() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
+const SIZE = { width: { ideal: 1280 }, height: { ideal: 720 } };
+const gum = video => navigator.mediaDevices.getUserMedia({ video, audio: false });
+const isFacing = (label, f) => f === 'user' ? /front|user|전면|셀피|facing front/i.test(label) : /back|rear|environment|후면|facing back/i.test(label);
+async function openCam(f) {
+  let s = null;
+  for (const c of [{ facingMode: { exact: f } }, { facingMode: f }, {}]) {
+    try { s = await gum({ ...c, ...SIZE }); break; } catch (e) { if (e.name === 'NotAllowedError') throw e; }
+  }
+  if (!s) throw new Error('no camera');
+  const tr = s.getVideoTracks()[0], st0 = tr.getSettings();
+  if (st0.facingMode === f || (!st0.facingMode && isFacing(tr.label, f))) return s;
+  try {
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const pick = cams.find(d => isFacing(d.label, f));
+    if (pick && pick.deviceId !== st0.deviceId) {
+      s.getTracks().forEach(t => t.stop());
+      try { return await gum({ deviceId: { exact: pick.deviceId }, ...SIZE }); } catch (e) { return await gum({ facingMode: f, ...SIZE }); }
+    }
+  } catch (e) { console.warn(e); }
+  return s;
+}
 async function startCam() {
   stopCam();
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    stream = await openCam(facing);
   } catch (e) {
     if (location.hostname.endsWith('github.io')) { setStatus('카메라를 켜지 못했어요. 카메라 권한을 허용한 뒤 \'실시간 카메라 켜기\'를 눌러 주세요. (주소창 왼쪽 아이콘 → 권한 → 카메라)'); return; }
     setStatus('이 화면에서는 카메라를 쓸 수 없어요. Claude 링크 안에서는 브라우저 보안 때문에 카메라가 막혀 있어요. 휴대폰으로 스윙을 찍은 뒤 \'영상 불러오기\'를 쓰거나, PC에서는 내려받은 golf-pose.html 파일을 크롬으로 열어 주세요.');
@@ -193,7 +215,8 @@ async function startCam() {
   }
   if (vid.src) { URL.revokeObjectURL(vid.src); vid.removeAttribute('src'); }
   src = 'cam'; vid.srcObject = stream; vid.loop = false;
-  stage.classList.toggle('mirror', facing === 'user');
+  const got = stream.getVideoTracks()[0].getSettings().facingMode;
+  stage.classList.toggle('mirror', (got || facing) === 'user');
   $('flipBtn').hidden = false; $('vctl').classList.remove('on');
   await vid.play().catch(() => {});
   begin();
