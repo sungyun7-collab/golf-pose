@@ -134,7 +134,7 @@ const VER = '1.2.3';
 const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + VER;
 const MODEL_CDN = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 const vid = $('vid'), cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage');
-let lm = null, view = 'front', src = null, stream = null, facing = 'user', ts = 0, lastT = -1;
+let lm = null, view = 'front', src = null, stream = null, facing = 'environment', ts = 0, lastT = -1;
 let base = null, st = null, hist = [], sm = {};
 const deg = r => r * 180 / Math.PI;
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: ((a.z || 0) + (b.z || 0)) / 2 });
@@ -185,6 +185,7 @@ async function startCam() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
   } catch (e) {
+    if (location.hostname.endsWith('github.io')) { setStatus('카메라를 켜지 못했어요. 카메라 권한을 허용한 뒤 \'실시간 카메라 켜기\'를 눌러 주세요. (주소창 왼쪽 아이콘 → 권한 → 카메라)'); return; }
     setStatus('이 화면에서는 카메라를 쓸 수 없어요. Claude 링크 안에서는 브라우저 보안 때문에 카메라가 막혀 있어요. 휴대폰으로 스윙을 찍은 뒤 \'영상 불러오기\'를 쓰거나, PC에서는 내려받은 golf-pose.html 파일을 크롬으로 열어 주세요.');
     return;
   }
@@ -195,8 +196,9 @@ async function startCam() {
   await vid.play().catch(() => {});
   begin();
 }
-$('camBtn').onclick = startCam;
-$('flipBtn').onclick = () => { facing = facing === 'user' ? 'environment' : 'user'; startCam(); };
+$('camBtn').onclick = () => startCam();
+try { facing = localStorage.getItem('golfFacing') || 'environment'; } catch (e) {}
+$('flipBtn').onclick = () => { facing = facing === 'user' ? 'environment' : 'user'; try { localStorage.setItem('golfFacing', facing); } catch (e) {} primeSpeech(); startCam(); };
 $('file').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
   stopCam(); vid.srcObject = null;
@@ -425,7 +427,7 @@ function draw(m, Hd = 0) {
   for (const i of [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) { const p = m.P(i); ctx.beginPath(); ctx.arc(p.x, p.y, lw * 1.2, 0, Math.PI * 2); ctx.fill(); }
 }
 
-load();
+load().then(() => { if (lm && !src && location.hostname.endsWith('github.io')) startCam(); });
 if ('serviceWorker' in navigator && location.hostname.endsWith('github.io')) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
