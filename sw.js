@@ -1,4 +1,4 @@
-const CACHE = 'golf-coach-v4';
+const CACHE = 'golf-coach-v5';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon2-192.png', './icon2-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });

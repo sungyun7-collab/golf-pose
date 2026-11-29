@@ -38,6 +38,7 @@ button[aria-pressed=true]{background:var(--acc);color:#1a1a1a;border-color:var(-
 .empty b{display:block;font-size:20px;color:var(--acc);margin-bottom:6px}
 .live{position:absolute;left:10px;right:10px;bottom:10px;background:rgba(0,0,0,.62);border-radius:12px;padding:10px 14px;font-size:18px;font-weight:700;line-height:1.35;text-align:center}
 .live.warn{color:var(--bad)}.live.ok{color:var(--ok)}
+.unlock{position:absolute;top:10px;right:10px;z-index:2;background:var(--acc);color:#1a1a1a;border:0;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.4)}
 .phase{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.6);border-radius:999px;padding:4px 12px;font-size:14px}
 .vctl{display:none;gap:6px;flex-wrap:wrap;margin-top:8px}.vctl.on{display:flex}
 .metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
@@ -87,6 +88,7 @@ details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
     </div>
     <div class="empty" id="empty"><div><b>몸 전체가 나오게 서 주세요</b>휴대폰이나 노트북을 허리 높이, 2.5~3m 거리에 두면 가장 잘 잡혀요.</div></div>
     <div class="phase" id="phase" hidden>준비</div>
+    <button class="unlock" id="unlockBtn" hidden>화면 한 번 눌러 음성 켜기</button>
     <div class="live" id="live" hidden></div>
   </div>
   <div class="vctl" id="vctl">
@@ -217,6 +219,7 @@ vid.addEventListener('seeked', () => { if (src === 'file' && vid.currentTime < 0
 $('baseBtn').onclick = () => { if (st && st.last) { setBase(st.last); setLive('기준 자세를 저장했어요. 이제 스윙해 보세요.', 'ok'); } };
 
 function begin() {
+  if (tts && synth && !activated()) needUnlock('');
   $('empty').hidden = true; $('phase').hidden = false; $('live').hidden = false;
   resetSwing(true);
   if (!lm) setStatus('모델이 아직 준비 중이에요. 잠시만요…');
@@ -232,18 +235,30 @@ let tts = true;
 try { tts = localStorage.getItem('golfTts') !== 'off'; } catch (e) {}
 const synth = window.speechSynthesis;
 function koVoice() { return synth && synth.getVoices().find(v => /^ko/i.test(v.lang)); }
+let pending = '';
+const activated = () => !navigator.userActivation || navigator.userActivation.hasBeenActive;
+function needUnlock(text) { pending = text || pending; $('unlockBtn').hidden = !tts; }
+function unlock() {
+  $('unlockBtn').hidden = true;
+  if (pending) { const t = pending; pending = ''; speak(t); } else primeSpeech();
+}
+document.addEventListener('pointerdown', unlock, { once: true, capture: true });
+document.addEventListener('keydown', unlock, { once: true, capture: true });
+$('unlockBtn').onclick = unlock;
 function speak(text) {
   if (!tts || !synth || !text) return;
+  if (!activated()) return needUnlock(text);
   synth.cancel();
   const u = new SpeechSynthesisUtterance(text.replace(/°/g, '도').replace(/%/g, '퍼센트').replace(/[()]/g, ' '));
-  u.lang = 'ko-KR'; u.rate = 1.05; const v = koVoice(); if (v) u.voice = v;
+  u.lang = 'ko-KR'; u.rate = 1.05;
+  u.onerror = e => { if (e.error === 'not-allowed') needUnlock(text); }; const v = koVoice(); if (v) u.voice = v;
   synth.speak(u);
 }
 function primeSpeech() { if (synth && tts) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } }
 function setTts(on) {
   tts = on; $('ttsBtn').setAttribute('aria-pressed', on); $('ttsBtn').textContent = on ? '음성 요약 켜짐' : '음성 요약 꺼짐';
   try { localStorage.setItem('golfTts', on ? 'on' : 'off'); } catch (e) {}
-  if (!on && synth) synth.cancel();
+  if (!on) { if (synth) synth.cancel(); $('unlockBtn').hidden = true; }
 }
 if (!synth) $('ttsBtn').hidden = true;
 setTts(tts);
