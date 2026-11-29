@@ -66,7 +66,7 @@ details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
 </head>
 <body>
 <div class="wrap">
-  <h1>골프 자세 코치 <small style="font-size:14px;font-weight:500;color:var(--mute)">v7</small></h1>
+  <h1>골프 자세 코치 <small style="font-size:14px;font-weight:500;color:var(--mute)">v8</small></h1>
   <p class="sub">카메라나 스윙 영상으로 어깨 회전, 척추각, 머리 움직임을 실시간으로 봐 드려요.</p>
 
   <div class="seg" role="group" aria-label="촬영 방향">
@@ -78,7 +78,7 @@ details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
     <button id="flipBtn" hidden>카메라 전환</button>
     <label class="filebtn">영상 불러오기<input id="file" type="file" accept="video/*"></label>
     <button id="baseBtn">지금 자세를 기준으로</button>
-    <button id="ttsBtn" aria-pressed="true">음성 요약 켜짐</button>
+    <button id="ttsBtn" aria-pressed="true">음성 안내 켜짐</button>
   </div>
   <div class="status" id="status">자세 인식 모델을 불러오는 중이에요…</div>
 
@@ -114,10 +114,10 @@ details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
     <ul>
       <li>위에서 촬영 방향을 고르세요. 정면은 어깨 회전과 머리 고정, 측면은 척추각 유지를 보기 좋아요.</li>
       <li>어드레스 자세로 1초쯤 가만히 있으면 그 자세가 기준이 돼요. 직접 정하려면 '지금 자세를 기준으로'를 누르세요.</li>
-      <li>스윙이 끝나고 피니시에서 잠깐 멈추면 '방금 스윙' 요약이 나오고 소리로도 읽어 줘요. 끄려면 '음성 요약' 버튼을 누르세요.</li>
+      <li>스윙이 끝나고 피니시에서 잠깐 멈추면 '방금 스윙' 요약이 나오고 소리로도 읽어 줘요. 화면에 나오는 안내도 모두 소리로 알려 줘요. 끄려면 '음성 안내' 버튼을 누르세요.</li>
       <li>카메라가 안 켜지면 휴대폰 카메라로 스윙을 찍은 뒤 '영상 불러오기'로 여세요. 느린 재생으로 같은 분석을 해요.</li>
     </ul>
-    <p class="note">앱 버전 7 · 숫자는 카메라 한 대로 추정한 값이라 실제와 몇 도씩 차이 날 수 있어요. 같은 자리, 같은 각도에서 찍어 비교할 때 가장 쓸모 있어요. 영상은 기기 안에서만 처리되고 어디에도 올라가지 않아요.</p>
+    <p class="note">앱 버전 8 · 숫자는 카메라 한 대로 추정한 값이라 실제와 몇 도씩 차이 날 수 있어요. 같은 자리, 같은 각도에서 찍어 비교할 때 가장 쓸모 있어요. 영상은 기기 안에서만 처리되고 어디에도 올라가지 않아요.</p>
   </div>
   <details class="card">
     <summary>기준값 보기</summary>
@@ -143,7 +143,8 @@ const deg = r => r * 180 / Math.PI;
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: ((a.z || 0) + (b.z || 0)) / 2 });
 const wrap = a => { while (a > 180) a -= 360; while (a < -180) a += 360; return a; };
 const ema = (k, v, a = 0.4) => (sm[k] = sm[k] == null ? v : sm[k] + a * (v - sm[k]));
-const setStatus = t => { $('status').textContent = t; };
+const setStatus = t => { $('status').textContent = t; if (/못했|쓸 수 없|켜지 못/.test(t)) voiceOnce(t); };
+const voiceOnce = t => { try { speak(t); } catch (e) {} };
 
 async function makeLandmarker(mod, wasmBase, model) {
   const fs = { wasmLoaderPath: new URL(wasmBase + '/vision_wasm_internal.js', document.baseURI).href,
@@ -239,7 +240,7 @@ vid.onpause = () => { $('playBtn').textContent = '재생'; };
 $('speed').onchange = () => { vid.playbackRate = +$('speed').value; };
 $('restartBtn').onclick = () => { vid.currentTime = 0; resetSwing(true); vid.play(); };
 vid.addEventListener('seeked', () => { if (src === 'file' && vid.currentTime < 0.05) resetSwing(true); });
-$('baseBtn').onclick = () => { if (st && st.last) { setBase(st.last); setLive('기준 자세를 저장했어요. 이제 스윙해 보세요.', 'ok'); } };
+$('baseBtn').onclick = () => { if (st && st.last) { setBase(st.last); setLive('기준 자세를 저장했어요. 이제 스윙해 보세요.', 'ok'); speak('기준 자세를 저장했어요. 이제 스윙해 보세요.'); } };
 
 function begin() {
   if (tts && synth && !activated()) needUnlock('');
@@ -279,19 +280,28 @@ function speak(text) {
 }
 function primeSpeech() { if (synth && tts) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } }
 function setTts(on) {
-  tts = on; $('ttsBtn').setAttribute('aria-pressed', on); $('ttsBtn').textContent = on ? '음성 요약 켜짐' : '음성 요약 꺼짐';
+  tts = on; $('ttsBtn').setAttribute('aria-pressed', on); $('ttsBtn').textContent = on ? '음성 안내 켜짐' : '음성 안내 꺼짐';
   try { localStorage.setItem('golfTts', on ? 'on' : 'off'); } catch (e) {}
   if (!on) { if (synth) synth.cancel(); $('unlockBtn').hidden = true; }
 }
 if (!synth) $('ttsBtn').hidden = true;
 setTts(tts);
-$('ttsBtn').onclick = () => { setTts(!tts); if (tts) speak('음성 요약을 켰어요.'); };
+$('ttsBtn').onclick = () => { setTts(!tts); if (tts) speak('음성 안내를 켰어요.'); };
 $('sayBtn').onclick = () => { const was = tts; tts = true; speak(lastSpeech); tts = was; };
 let lastSpeech = '';
 for (const b of ['camBtn', 'playBtn', 'restartBtn']) $(b).addEventListener('click', primeSpeech);
 $('file').addEventListener('change', primeSpeech);
 function setPhase(t) { $('phase').textContent = t; }
-function setLive(t, cls) { const el = $('live'); el.textContent = t; el.className = 'live' + (cls ? ' ' + cls : ''); }
+function setLive(t, cls) { const el = $('live'); el.textContent = t; el.className = 'live' + (cls ? ' ' + cls : ''); liveVoice(t); }
+const said = {}; let cand = '', candT = 0;
+function liveVoice(t) {
+  if (!tts || !synth) return;
+  if (st && st.phase === 'swing') { cand = ''; return; }
+  const key = t.replace(/[0-9]+/g, '#'), now = performance.now();
+  if (key !== cand) { cand = key; candT = now; return; }
+  if (now - candT < 800 || now - (said[key] || -1e9) < 15000 || synth.speaking || synth.pending) return;
+  said[key] = now; speak(t);
+}
 
 function loop() {
   if (!src) return;
@@ -438,6 +448,7 @@ function summarize() {
   for (const it of items) { const li = document.createElement('li'); li.textContent = it.t; if (!it.ok) li.className = 'warn'; $('sumList').appendChild(li); }
   $('sumCard').hidden = false;
   lastSpeech = '방금 스윙. ' + items.map(i => i.t).join(' ');
+  for (const k of ['스윙 분석 완료. 아래 요약에서 고칠 점 #개를 확인하세요.', '스윙 분석 완료. 아주 좋아요!']) said[k] = performance.now() + 60000;
   speak(lastSpeech);
   const bad = items.filter(i => !i.ok).length;
   setLive(bad ? '스윙 분석 완료. 아래 요약에서 고칠 점 ' + bad + '개를 확인하세요.' : '스윙 분석 완료. 아주 좋아요!', bad ? 'warn' : 'ok');
